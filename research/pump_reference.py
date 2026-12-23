@@ -4,7 +4,7 @@
 It uses the same published equations as the engine but a different calculation.
 Temperature is the closed-form convolution of the light input, and delivery is
 the running maximum of the pressure margin since the last tick below the reset
-temperature. The engine instead updates both one tick at a time.
+temperature (the v1 refill convention). The engine instead updates both one tick at a time.
 
 This checks arithmetic, not physics. Python standard library only.
 """

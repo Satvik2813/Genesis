@@ -21,7 +21,7 @@ python3 research/pump_reference.py --mode cycle --ticks 144
 ```
 
 The tests read the single `<script id="engine">` in root `index.html`, and fail
-if it is missing. To test another page, set `GENESIS_HTML=/path/to/page.html`.
+if it is missing or duplicated. To test another page, set `GENESIS_HTML=/path/to/page.html`.
 The second command reproduces `examples/light-modes-auto.csv`. Use `--help` for
 all options.
 
@@ -87,19 +87,29 @@ to reset, and 8 ticks is just long enough to do so from near-peak temperature.
   `Math.exp` may differ slightly in others, so compare exact state only on the
   same runtime. Browser and cross-browser behavior is not tested here.
 
-## Engine findings
+## Model conventions in v1
 
-1. **Bug: replay accepts a run with no seed.** `World.replay` passes `undefined`
-   to the constructor, which silently uses seed 2813. Validate `data.seed` before
-   constructing the world. A `todo` test covers this. Remove its `todo` option
-   once fixed.
-2. **Check intent: `low` is not the coldest temperature.** It is overwritten on
-   every tick below 309, including while warming. After a slow sunrise it is
-   about 308 rather than 295, which penalizes constant sun. Tracking the true
-   minimum changes 288-tick Clear delivery from 1.378 to 1.583 in sun and from
-   2.199 to 2.209 in cycle. Changing it requires a new engine version and an
-   updated Python reference.
-3. **Minor: some exports cannot be replayed.** `record()` has no limit, but replay
-   rejects more than 20,000 actions or 1,000,000 ticks. Warn before export.
-4. **Minor: pumps share water by tile number.** When water runs out, the pump with
-   the lowest tile ID draws first, regardless of build order.
+- **Refill temperature:** a pump's `low` is its temperature on the latest tick
+  below 309, not the coldest temperature it reached. It keeps updating while the
+  pump warms, so after a slow sunrise it is about 308 rather than 295. This
+  reduces delivery in constant sun. Using the true minimum would raise 288-tick
+  Clear delivery from 1.378 to 1.583 in sun, and from 2.199 to 2.209 in cycle.
+- **Pump priority:** all pumps share one reservoir. On each tick they draw in
+  ascending tile ID, whatever order they were built in. When water is scarce,
+  the lowest ID is served first.
+
+Tests fix both conventions. Changing either one needs a new engine version.
+The refill rule would also need an updated Python reference.
+
+## Run limits
+
+A run holds at most 1,000,000 ticks and 20,000 actions. The engine refuses
+further ticks or actions at these limits, so every run it exports can be
+replayed. The page pauses and shows a message at the tick limit.
+
+Replay requires an explicit integer seed from 0 to 999999, the exact engine
+version and well-formed actions in time order. An action that breaks the world
+rules stops the replay, and the page keeps its current world. Extra top-level
+fields in a run file are ignored.
+
+The tests cover the engine, not the page controls.

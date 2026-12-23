@@ -11,5 +11,13 @@ This stage develops the environment. No autonomous population, language-model be
 
 The earlier Python Tidewell pilot is a separate calibration puzzle. It is not evidence for autonomous discovery. Public materials belong here. Keep credentials, personal data, private conversations and unreleased evaluation keys outside the repository.
 
+## Tests and reproducibility
+Run `node --test` from the repository root with Node 22 or later. Python 3.8 or later enables the independent pump check. No packages are needed.
+
+- [Research and QA guide](research/README.md): commands, results, model conventions, run limits and limitations
+- [Light-mode experiment](research/light-experiment.cjs) and its [example output](research/examples/light-modes-auto.csv)
+- [Python pump reference](research/pump_reference.py)
+- [Engine tests](tests/engine.test.cjs) and [research tests](tests/research.test.cjs)
+
 ## Development
 ChatGPT/Codex implemented the world and verification. Claude contributed the thermal-cycle hypothesis and experimental design checks. Research design and authorship remain subject to human review.

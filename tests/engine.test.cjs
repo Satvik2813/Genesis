@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
 const { extractEngine, loadEngine } = require('../research/lib/load-engine.cjs');
 
-const { World, DAY, noise } = loadEngine();
+const { World, DAY, MAX_TICKS, MAX_ACTIONS, noise } = loadEngine();
 const SEEDS = [0, 1, 2, 7, 42, 2813, 65535, 123456, 777777, 999999];
 const WEATHERS = ['auto', 'Clear', 'Rain', 'Flood', 'Drought'];
 const PRICES = { Pump: [3, 2], Lab: [5, 4], Solar: [2, 3], Cabin: [4, 1] };
@@ -374,18 +374,87 @@ test('replay rejects invalid runs', () => {
   const bad = (patch, pattern) =>
     assert.throws(() => World.replay({ ...base, ...patch }), pattern, snap(patch));
   bad({ version: 'genesis.tidewell/0' }, /Invalid run/);
-  for (const ticks of [-1, 1.5, '10', 1000001, null]) bad({ ticks }, /Invalid run/);
-  bad({ actions: {} }, /Invalid run/);
+  for (const run of [undefined, null, 5, 'run', [], {}]) {
+    assert.throws(() => World.replay(run), /Invalid run/);
+  }
+  for (const ticks of [-1, 1.5, '10', 1000001, null, undefined]) bad({ ticks }, /Invalid run/);
+  for (const actions of [{}, null, undefined, 'x']) bad({ actions }, /Invalid run/);
   bad({ actions: Array(20001).fill([0, 'shade', 'sun']) }, /Invalid run/);
-  bad({ seed: -1 }, /Seed must be|Invalid run/);
-  bad({ seed: '1' }, /Seed must be|Invalid run/);
+  for (const seed of [undefined, null, '1', '', -1, 1000000, 1.5, NaN, true, [1]]) {
+    bad({ seed }, /Invalid run: seed/);
+  }
+  const { seed, ...seedless } = base;
+  assert.throws(() => World.replay(seedless), /Invalid run: seed/);
   for (const action of [[11, 'shade', 'sun'], [-1, 'shade', 'sun'], ['0', 'shade', 'sun'],
-    [0, 5, 'sun'], [0, 'shade', null], [0, 'shade']]) bad({ actions: [action] }, /Invalid action/);
+    [0, 5, 'sun'], [0, 'shade', null], [0, 'shade'], [0, 'shade', 'sun', 1], null, 'abc', {}]) bad({ actions: [action] }, /Invalid action/);
   bad({ actions: [[5, 'shade', 'sun'], [4, 'shade', 'sun']] }, /Invalid action/);
   bad({ actions: [[0, 'shade', 'dark']] }, /Invalid cover/);
+  bad({ actions: [[0, 'weather', 'Snow']] }, /Invalid weather/);
+  bad({ actions: [[0, 'Pump', 1e9]] }, /dry land/);
+  bad({ actions: [[0, 'gather', '5']] }, /dry land/);
+  const site = buildable(new World(1)).id;
+  bad({ actions: [[0, 'Tower', site]] }, /clear, low/);
+  bad({ actions: [[0, 'Pump', site], [1, 'Pump', site]] }, /dry land/);
 });
 
-// Known engine bug, reported in research/README.md. Remove "todo" once fixed.
-test('replay rejects a run with no seed', { todo: 'replay silently uses seed 2813' }, () => {
-  assert.throws(() => World.replay({ version: 'genesis.tidewell/1', ticks: 0, actions: [] }));
+test('action limit is enforced and a full run still replays', () => {
+  const w = new World();
+  for (let i = 0; i < MAX_ACTIONS; i++) w.action('shade', i % 2 ? 'sun' : 'cycle');
+  w.step();
+  const before = snap(w);
+  assert.throws(() => w.action('shade', 'sun'), /Action limit/);
+  assert.equal(snap(w), before);
+  assert.equal(snap(World.replay(JSON.parse(snap(w.record())))), before);
+});
+
+test('tick limit is enforced and a full run still replays', () => {
+  const record = { version: 'genesis.tidewell/1', seed: 2813, ticks: MAX_TICKS, actions: [[0, 'shade', 'cycle']] };
+  const w = World.replay(record), before = snap(w);
+  assert.equal(w.t, MAX_TICKS);
+  assert.throws(() => w.step(), /Tick limit/);
+  assert.equal(snap(w), before);
+  assert.equal(snap(w.record()), snap(record));
+});
+
+test('export refuses a run beyond the replay limits', () => {
+  const late = new World(), busy = new World();
+  late.t = MAX_TICKS + 1;
+  busy.actions = Array(MAX_ACTIONS + 1).fill([0, 'shade', 'sun']);
+  for (const w of [late, busy]) assert.throws(() => w.record(), /replay limit/);
+});
+
+test('day-one clear deliveries keep their v1 values', () => {
+  for (const [mode, expected] of [['sun', '0.7911'], ['cycle', '1.0939'], ['shade', '0.0000']]) {
+    const w = new World();
+    w.action('weather', 'Clear');
+    w.action('shade', mode);
+    assert.equal(run(w, DAY).tank.toFixed(4), expected, mode);
+  }
+});
+
+test('v1 convention: low is the last refill temperature, not the minimum', () => {
+  const w = new World();
+  w.action('weather', 'Clear');
+  const p = w.wells[w.hubs[0]];
+  let last = p.temp, coldest = p.temp;
+  for (let i = 0; i < 2 * DAY; i++) {
+    w.step();
+    if (p.temp < 309) last = p.temp;
+    if (w.t > DAY / 2) coldest = Math.min(coldest, p.temp);
+    assert.equal(p.low, last);
+    if (w.t > DAY && p.flow > 0) { assert.ok(p.low > coldest + 10); return; }
+  }
+  assert.fail('pump did not reopen on day two');
+});
+
+test('v1 convention: the lowest tile ID draws scarce water first', () => {
+  const w = new World(), hub = w.hubs[0];
+  w.action('weather', 'Clear');
+  const site = w.tiles.find(v => v.id < hub && v.y > w.level && v.y <= 4 && !v.build && !v.trees && !v.ore);
+  w.action('Pump', site.id); // Built later, but with a lower ID.
+  run(w, 4);
+  w.water = 0.05;
+  w.step();
+  assert.ok(w.wells[site.id].flow > 0.03);
+  assert.equal(w.wells[hub].flow, 0);
 });

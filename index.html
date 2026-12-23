@@ -61,7 +61,7 @@ dialog{border:1px solid #496069;color:inherit;background:#122932;border-radius:1
 <dialog id="modal"><div id="body"></div><button class="go gap" id="close">Return to world</button></dialog>
 <script id="engine">
 'use strict';
-const N=56,DAY=144,VER='genesis.tidewell/1';
+const N=56,DAY=144,VER='genesis.tidewell/1',MAX_TICKS=1000000,MAX_ACTIONS=20000;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 function noise(seed,n,domain){
   let x=seed^Math.imul(n+17,0x1b873593)^Math.imul(domain,0x85ebca6b);
@@ -87,9 +87,10 @@ function landscape(seed){
   return rows;
 }
 const prices={Pump:[3,2],Lab:[5,4],Solar:[2,3],Cabin:[4,1]};
+const validSeed=s=>Number.isInteger(s)&&s>=0&&s<=999999;
 class World{
   constructor(seed=2813){
-    if(!Number.isInteger(seed)||seed<0||seed>999999)throw Error('Seed must be 0 to 999999');
+    if(!validSeed(seed))throw Error('Seed must be 0 to 999999');
     this.seed=seed;this.t=0;this.tiles=landscape(seed);this.actions=[];this.events=[];
     this.wood=13;this.ore=12;this.water=8;this.energy=45;this.mode='auto';this.shade='sun';
     this.tank=0;this.wells={};this.history=[];this.hubs=[];this.wetness=.52;
@@ -122,6 +123,7 @@ class World{
     this.cover=this.shade==='shade'||this.shade==='cycle'&&Math.floor(this.t/8)%2===1;
   }
   step(){
+    if(this.t>=MAX_TICKS)throw Error('Tick limit reached. Export or reset this run');
     const prev=this.weather;this.t++;this.climate();
     if(prev!==this.weather)this.notice('Weather → '+this.weather);
     const drought=this.weather==='Drought',rain=this.weather==='Rain'||this.weather==='Flood';
@@ -129,12 +131,14 @@ class World{
     const incoming=rain?.4:0,evap=Math.min(this.water,(drought?.14:.018)*this.sun);
     this.rainIn+=incoming;this.evaporated+=evap;this.water+=incoming-evap;
     this.energy=Math.min(250,this.energy+this.light*this.hubs.filter(id=>this.tiles[id].build==='Solar'&&this.tiles[id].y>this.level).length*1.4);
+    // Integer keys iterate in ascending order: the lowest tile ID draws scarce water first.
     for(const id in this.wells){
       const p=this.wells[id]; p.flow=0;
       const exposed=!this.cover&&this.tiles[id].y>this.level;
       const target=295+this.light*(exposed?115:0);
       p.temp+=(target-p.temp)*.24;
       p.heat+=exposed?this.light*400:0;
+      // v1 convention: low is the last refill temperature (latest tick below 309), not the minimum.
       if(p.temp<309){p.delivered=0;p.low=p.temp}
       const delta=4*(p.temp*96/(p.low*111)-1);
       if(delta>p.delivered&&exposed&&this.water>.0001){
@@ -147,6 +151,7 @@ class World{
     if(this.history.length>144)this.history.shift();
   }
   action(op,arg){
+    if(this.actions.length>=MAX_ACTIONS)throw Error('Action limit reached. Export or reset this run');
     const v=this.tiles[arg];
     if(op==='weather'){
       if(!['auto','Clear','Rain','Flood','Drought'].includes(arg))throw Error('Invalid weather');
@@ -171,12 +176,20 @@ class World{
     }
     this.actions.push([this.t,op,arg]);this.notice(op+' · '+arg);
   }
-  record(){return {version:VER,seed:this.seed,ticks:this.t,actions:this.actions.map(a=>a.slice())}}
+  record(){
+    if(this.t>MAX_TICKS||this.actions.length>MAX_ACTIONS)throw Error('Run exceeds the replay limit');
+    return {version:VER,seed:this.seed,ticks:this.t,actions:this.actions.map(a=>a.slice())};
+  }
   static replay(data){
-    if(data.version!==VER||!Number.isSafeInteger(data.ticks)||data.ticks<0||data.ticks>1000000||!Array.isArray(data.actions)||data.actions.length>20000)throw Error('Invalid run or replay limit');
+    if(!data||typeof data!=='object'||data.version!==VER||!Number.isSafeInteger(data.ticks)||data.ticks<0||data.ticks>MAX_TICKS||!Array.isArray(data.actions)||data.actions.length>MAX_ACTIONS)throw Error('Invalid run or replay limit');
+    if(!validSeed(data.seed))throw Error('Invalid run: seed must be an integer from 0 to 999999');
+    let last=0;
+    for(const a of data.actions){
+      if(!Array.isArray(a)||a.length!==3||!Number.isSafeInteger(a[0])||a[0]<last||a[0]>data.ticks||typeof a[1]!=='string'||!['string','number'].includes(typeof a[2]))throw Error('Invalid action');
+      last=a[0];
+    }
     const w=new World(data.seed);
     for(const [t,op,arg] of data.actions){
-      if(!Number.isSafeInteger(t)||t<w.t||t>data.ticks||typeof op!=='string'||!['string','number'].includes(typeof arg))throw Error('Invalid action');
       while(w.t<t)w.step();
       w.action(op,arg);
     }
@@ -184,7 +197,7 @@ class World{
     return w;
   }
 }
-if(typeof module!=='undefined')module.exports={World,DAY,noise};
+if(typeof module!=='undefined')module.exports={World,DAY,MAX_TICKS,MAX_ACTIONS,noise};
 </script><script>
 const $=id=>document.getElementById(id);
 const cv=$('map'),cx=cv.getContext('2d'),bg=document.createElement('canvas'),g=bg.getContext('2d');
@@ -382,8 +395,9 @@ function update(){
 }
 function apply(op,arg){try{world.action(op,arg);dirty=true;update();tell(op+' · '+arg)}catch(e){tell(e.message)}}
 function advance(n){const before=world.level,cover=world.cover;
-  for(let j=0;j<n;j++)world.step();
+  for(let j=Math.min(n,MAX_TICKS-world.t);j>0;j--)world.step();
   dirty=dirty||world.level!==before||world.cover!==cover;update();
+  if(world.t>=MAX_TICKS){toggle(false);tell('Tick limit reached. Export or reset this run')}
 }
 function replace(w){world=w;toggle(false);$('seed').value=w.seed;fit();select(w.hubs[0])}
 $('generate').onclick=()=>{try{replace(new World($('seed').valueAsNumber));toggle(true)}catch(e){tell(e.message)}};
@@ -396,7 +410,8 @@ $('buildType').onchange=displayCost;
 $('build').onclick=()=>apply($('buildType').value,selected);
 $('gather').onclick=()=>apply('gather',selected);
 $('save').onclick=()=>{
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(world.record())],{type:'application/json'}));
+  let run;try{run=JSON.stringify(world.record())}catch(e){return tell('Cannot export run · '+e.message)}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([run],{type:'application/json'}));
   a.download='GENESIS-'+world.seed+'-t'+world.t+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 };
 $('load').onclick=()=>$('upload').click();
