@@ -112,4 +112,5 @@ version and well-formed actions in time order. An action that breaks the world
 rules stops the replay, and the page keeps its current world. Extra top-level
 fields in a run file are ignored.
 
-The tests cover the engine, not the page controls.
+The automated tests cover the engine and check the page's scripts and bundled
+libraries statically. They do not exercise page controls or rendering.
