@@ -1,0 +1,13 @@
+seed,weather_mode,ticks,light_mode,delivered,delivered_minus_sun,water_left,rain_in,evaporated,outlet_openings,reservoir_empty_tick,weather_sequence,outcome_group,group_size
+0,auto,288,sun,0.791111,0.000000,77.959032,72.400000,1.649857,1,,Clear:107|Rain:144|Flood:36|Rain:1,1,1
+0,auto,288,shade,0.000000,-0.791111,78.750143,72.400000,1.649857,0,,Clear:107|Rain:144|Flood:36|Rain:1,1,1
+0,auto,288,cycle,1.093945,0.302834,77.656199,72.400000,1.649857,3,,Clear:107|Rain:144|Flood:36|Rain:1,1,1
+1,auto,288,sun,0.791111,0.000000,75.764371,72.000000,3.444518,1,,Clear:35|Drought:36|Flood:36|Rain:108|Flood:36|Drought:36|Clear:1,2,1
+1,auto,288,shade,0.000000,-0.791111,76.555482,72.000000,3.444518,0,,Clear:35|Drought:36|Flood:36|Rain:108|Flood:36|Drought:36|Clear:1,2,1
+1,auto,288,cycle,1.093945,0.302834,75.461538,72.000000,3.444518,3,,Clear:35|Drought:36|Flood:36|Rain:108|Flood:36|Drought:36|Clear:1,2,1
+2,auto,288,sun,1.377993,0.000000,19.772151,14.800000,1.649857,2,,Clear:179|Rain:36|Clear:72|Flood:1,3,1
+2,auto,288,shade,0.000000,-1.377993,21.150143,14.800000,1.649857,0,,Clear:179|Rain:36|Clear:72|Flood:1,3,1
+2,auto,288,cycle,2.039978,0.661985,19.110165,14.800000,1.649857,6,,Clear:179|Rain:36|Clear:72|Flood:1,3,1
+3,auto,288,sun,0.997775,0.000000,34.208331,29.200000,1.993895,2,,Clear:35|Rain:36|Clear:36|Drought:36|Flood:36|Clear:108|Rain:1,4,1
+3,auto,288,shade,0.000000,-0.997775,35.206105,29.200000,1.993895,0,,Clear:35|Rain:36|Clear:36|Drought:36|Flood:36|Clear:108|Rain:1,4,1
+3,auto,288,cycle,1.071802,0.074027,34.134303,29.200000,1.993895,4,,Clear:35|Rain:36|Clear:36|Drought:36|Flood:36|Clear:108|Rain:1,4,1

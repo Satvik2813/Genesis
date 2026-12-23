@@ -13,7 +13,7 @@ header{border-bottom:1px solid var(--line)}footer{border-top:1px solid var(--lin
 small,.mono,label,.minor{font:12px/1.4 ui-monospace,monospace;color:var(--sub);letter-spacing:.5px}.minor{color:var(--mint)}.push{margin-left:auto}
 main{display:grid;grid-template-columns:minmax(0,1fr) 325px;height:calc(100dvh - 137px);min-height:550px}
 #stage{position:relative;background:#134d5d;overflow:hidden;isolation:isolate}canvas{display:block}
-#map{width:100%;height:100%;touch-action:none;cursor:grab}#map:active{cursor:grabbing}
+#ocean{position:absolute;inset:0;overflow:hidden;pointer-events:none}#map{position:relative;width:100%;height:100%;touch-action:none;cursor:grab}#map:active{cursor:grabbing}
 #place,.float,.keys,#msg{position:absolute;pointer-events:none;text-shadow:0 1px 8px #0b3039}
 #place{top:21px;left:23px}h1{font:normal clamp(27px,3vw,45px)/1.1 Georgia;margin:3px 0 6px;letter-spacing:-1px}
 #place small,.keys{color:#d2e8e9}.float{right:18px;top:20px;text-align:right}.float b{font:24px ui-monospace,monospace}.keys{bottom:21px;left:22px;font-size:12px}
@@ -34,14 +34,14 @@ dialog{border:1px solid #496069;color:inherit;background:#122932;border-radius:1
 </style></head>
 <body>
 <header><svg class="symbol" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 2 38 12 20 22 2 12ZM2 20 20 30 38 20M2 28 20 38 38 28"/></svg><span class="logo">GENESIS</span><small id="headerSub">/ WORLD OBSERVATORY</small><span class="push"></span><button id="guide">Field guide</button><button id="save">Export run</button><button id="load">Load run</button><input type="file" accept=".json" hidden id="upload"></header>
-<main><div id="stage">
+<main><div id="stage"><div id="ocean" aria-hidden="true"></div>
 <canvas id="map" aria-label="Rotatable three-dimensional terrain. Drag to orbit and select a tile to inspect."></canvas>
 <div id="place"><small>01 &nbsp; / &nbsp; TIDEWELL ARCHIPELAGO</small><h1>Aster Basin</h1><small id="date"></small></div>
 <div class="float"><b id="clock"></b><div id="sky"></div></div>
 <div id="tags"></div><div class="keys">Drag to orbit &nbsp; · &nbsp; Scroll to zoom &nbsp; · &nbsp; Click to inspect</div>
-<div id="tools"><button id="labels" title="Toggle station markers">Labels</button><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button><button id="home">Fit</button></div>
+<div id="tools"><button id="effects" aria-pressed="false">Effects</button><button id="labels" title="Toggle station markers">Labels</button><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button><button id="home">Fit</button></div>
 <div id="msg" role="status"></div></div>
-<aside>
+<aside id="station"><div id="field">
 <section><div class="row"><small>FIELD STATION</small><span class="minor" id="tick"></span></div>
 <div class="stat"><div><small>Basin · L</small><b id="water"></b></div><div><small>Energy · u</small><b id="energy"></b></div><div><small>Timber</small><b id="wood"></b></div><div><small>Minerals</small><b id="ore"></b></div></div>
 <div class="row gap"><label for="weather">Weather</label><select id="weather"><option value="auto">Automatic</option><option>Clear</option><option>Rain</option><option>Flood</option><option>Drought</option></select></div>
@@ -55,13 +55,13 @@ dialog{border:1px solid #496069;color:inherit;background:#122932;border-radius:1
 <section><div class="row"><small>SELECTED TILE</small><small id="slot"></small></div><h2 id="kind"></h2><p id="inspect"></p>
 <div class="bar"><button id="gather">Gather</button><select id="buildType" aria-label="Building"><option>Pump</option><option>Solar</option><option>Lab</option><option>Cabin</option></select><button id="build">Build</button></div><p id="cost"></p>
 </section><section><small>EVENT LOG</small><div id="events"></div></section>
-</aside></main>
+</div></aside></main>
 <footer><button class="go" id="play">Ⅱ Pause</button><button id="step">Step</button><select id="speed" aria-label="Time scale"><option value="1">1×</option><option value="4">4×</option><option value="16">16×</option></select><button id="reset">Reset</button>
 <span class="push"></span><label for="seed">Seed</label><input id="seed" type="number" min="0" max="999999" value="2813" aria-label="World seed"><button id="generate">Generate</button></footer>
 <dialog id="modal"><div id="body"></div><button class="go gap" id="close">Return to world</button></dialog>
 <script id="engine">
 'use strict';
-const N=56,DAY=144,VER='genesis.tidewell/1';
+const N=56,DAY=144,VER='genesis.tidewell/1',MAX_TICKS=1000000,MAX_ACTIONS=20000;
 const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
 function noise(seed,n,domain){
   let x=seed^Math.imul(n+17,0x1b873593)^Math.imul(domain,0x85ebca6b);
@@ -87,9 +87,10 @@ function landscape(seed){
   return rows;
 }
 const prices={Pump:[3,2],Lab:[5,4],Solar:[2,3],Cabin:[4,1]};
+const validSeed=s=>Number.isInteger(s)&&s>=0&&s<=999999;
 class World{
   constructor(seed=2813){
-    if(!Number.isInteger(seed)||seed<0||seed>999999)throw Error('Seed must be 0 to 999999');
+    if(!validSeed(seed))throw Error('Seed must be 0 to 999999');
     this.seed=seed;this.t=0;this.tiles=landscape(seed);this.actions=[];this.events=[];
     this.wood=13;this.ore=12;this.water=8;this.energy=45;this.mode='auto';this.shade='sun';
     this.tank=0;this.wells={};this.history=[];this.hubs=[];this.wetness=.52;
@@ -122,6 +123,7 @@ class World{
     this.cover=this.shade==='shade'||this.shade==='cycle'&&Math.floor(this.t/8)%2===1;
   }
   step(){
+    if(this.t>=MAX_TICKS)throw Error('Tick limit reached. Export or reset this run');
     const prev=this.weather;this.t++;this.climate();
     if(prev!==this.weather)this.notice('Weather → '+this.weather);
     const drought=this.weather==='Drought',rain=this.weather==='Rain'||this.weather==='Flood';
@@ -129,12 +131,14 @@ class World{
     const incoming=rain?.4:0,evap=Math.min(this.water,(drought?.14:.018)*this.sun);
     this.rainIn+=incoming;this.evaporated+=evap;this.water+=incoming-evap;
     this.energy=Math.min(250,this.energy+this.light*this.hubs.filter(id=>this.tiles[id].build==='Solar'&&this.tiles[id].y>this.level).length*1.4);
+    // Integer keys iterate in ascending order: the lowest tile ID draws scarce water first.
     for(const id in this.wells){
       const p=this.wells[id]; p.flow=0;
       const exposed=!this.cover&&this.tiles[id].y>this.level;
       const target=295+this.light*(exposed?115:0);
       p.temp+=(target-p.temp)*.24;
       p.heat+=exposed?this.light*400:0;
+      // v1 convention: low is the last refill temperature (latest tick below 309), not the minimum.
       if(p.temp<309){p.delivered=0;p.low=p.temp}
       const delta=4*(p.temp*96/(p.low*111)-1);
       if(delta>p.delivered&&exposed&&this.water>.0001){
@@ -147,6 +151,7 @@ class World{
     if(this.history.length>144)this.history.shift();
   }
   action(op,arg){
+    if(this.actions.length>=MAX_ACTIONS)throw Error('Action limit reached. Export or reset this run');
     const v=this.tiles[arg];
     if(op==='weather'){
       if(!['auto','Clear','Rain','Flood','Drought'].includes(arg))throw Error('Invalid weather');
@@ -171,12 +176,20 @@ class World{
     }
     this.actions.push([this.t,op,arg]);this.notice(op+' · '+arg);
   }
-  record(){return {version:VER,seed:this.seed,ticks:this.t,actions:this.actions.map(a=>a.slice())}}
+  record(){
+    if(this.t>MAX_TICKS||this.actions.length>MAX_ACTIONS)throw Error('Run exceeds the replay limit');
+    return {version:VER,seed:this.seed,ticks:this.t,actions:this.actions.map(a=>a.slice())};
+  }
   static replay(data){
-    if(data.version!==VER||!Number.isSafeInteger(data.ticks)||data.ticks<0||data.ticks>1000000||!Array.isArray(data.actions)||data.actions.length>20000)throw Error('Invalid run or replay limit');
+    if(!data||typeof data!=='object'||data.version!==VER||!Number.isSafeInteger(data.ticks)||data.ticks<0||data.ticks>MAX_TICKS||!Array.isArray(data.actions)||data.actions.length>MAX_ACTIONS)throw Error('Invalid run or replay limit');
+    if(!validSeed(data.seed))throw Error('Invalid run: seed must be an integer from 0 to 999999');
+    let last=0;
+    for(const a of data.actions){
+      if(!Array.isArray(a)||a.length!==3||!Number.isSafeInteger(a[0])||a[0]<last||a[0]>data.ticks||typeof a[1]!=='string'||!['string','number'].includes(typeof a[2]))throw Error('Invalid action');
+      last=a[0];
+    }
     const w=new World(data.seed);
     for(const [t,op,arg] of data.actions){
-      if(!Number.isSafeInteger(t)||t<w.t||t>data.ticks||typeof op!=='string'||!['string','number'].includes(typeof arg))throw Error('Invalid action');
       while(w.t<t)w.step();
       w.action(op,arg);
     }
@@ -184,12 +197,12 @@ class World{
     return w;
   }
 }
-if(typeof module!=='undefined')module.exports={World,DAY,noise};
+if(typeof module!=='undefined')module.exports={World,DAY,MAX_TICKS,MAX_ACTIONS,noise};
 </script><script>
 const $=id=>document.getElementById(id);
 const cv=$('map'),cx=cv.getContext('2d'),bg=document.createElement('canvas'),g=bg.getContext('2d');
 let world=new World(),selected=world.hubs[0],running=true,markers=true;
-let yaw=.24,pitch=.68,zoom=1,ox=0,oy=0,W,H,scale,D,ca,sa,cp,sp,dirty=true,order=[],targets=[],pointer,tip;
+let yaw=.24,pitch=.68,zoom=1,ox=0,oy=0,W,H,scale,D,ca,sa,cp,sp,dirty=true,order=[],targets=[],pointer,tip,flight=null,goal=null,spin=null,ocean=null,lenis=null;
 function resize(){
   W=cv.clientWidth;H=cv.clientHeight;D=Math.min(1.6,window.devicePixelRatio||1);
   cv.width=bg.width=W*D;cv.height=bg.height=H*D;
@@ -260,7 +273,7 @@ function paint(){
   scale=Math.min(W/58,H/40)*zoom;
   ca=Math.cos(yaw);sa=Math.sin(yaw);sp=Math.sin(pitch);cp=Math.cos(pitch);
   const grad=g.createLinearGradient(0,0,0,H);grad.addColorStop(0,'#114a60');grad.addColorStop(.6,'#167c8c');grad.addColorStop(1,'#0b5369');
-  g.fillStyle=grad;g.fillRect(0,0,W,H);targets=[];
+  g.clearRect(0,0,W,H);g.globalAlpha=ocean?.4:1;g.fillStyle=grad;g.fillRect(0,0,W,H);g.globalAlpha=1;targets=[];
   order=world.tiles.slice().sort((a,b)=>(a.x-b.x)*sa+(a.z-b.z)*ca);
   for(let v of order){
     const {x,z,y,id,kind}=v;
@@ -287,18 +300,21 @@ function paint(){
       else if(rand<.22&&y>=4)block(x,z,y,.2,.26,0xafb4ad);
     }
   }
-  $('tags').replaceChildren();
-  if(markers)for(let id of world.hubs){
+  // Reuse the buttons so camera motion cannot swallow a click or drop focus.
+  const tags=$('tags'),ids=markers?world.hubs:[];
+  while(tags.children.length>ids.length)tags.lastChild.remove();
+  ids.forEach((id,i)=>{
     const v=world.tiles[id],[u,l]=point(v.x,v.z,v.y+2.75);
-    const el=document.createElement('button');el.textContent=v.build==='Pump'?'◈ Pump':v.build;
+    const el=tags.children[i]||tags.appendChild(document.createElement('button')),name=v.build==='Pump'?'◈ Pump':v.build;
+    if(el.textContent!==name)el.textContent=name;
     el.className=selected===id?'hi':'';el.style.left=u+'px';el.style.top=l+'px';
-    el.onclick=()=>select(id);$('tags').append(el);
-  }
+    el.onclick=()=>select(id);
+  });
   dirty=false;
 }
 function draw(ms){
   if(dirty)paint();
-  cx.drawImage(bg,0,0,W,H);
+  cx.clearRect(0,0,W,H);cx.drawImage(bg,0,0,W,H);
   cx.fillStyle='rgba(7,18,57,'+(.43*(1-world.sun))+')';cx.fillRect(0,0,W,H);
   for(let i=0;i<270;i++){
     const x=noise(world.seed,i,90)*W+Math.sin(ms/1800+i)*4,y=noise(world.seed,i,91)*H;
@@ -322,21 +338,37 @@ function draw(ms){
   cx.lineWidth=2;cx.strokeStyle='#faef9c';cx.stroke();
 }
 function select(id){selected=id;dirty=true;update()}
-function fit(){yaw=.24;pitch=.68;zoom=1;ox=oy=0;dirty=true}
-function magnify(f){zoom=clamp(zoom*f,.65,3.8);dirty=true}
-cv.onpointerdown=e=>{pointer={x:e.clientX,y:e.clientY,a:yaw,b:pitch,ox,oy,pan:e.shiftKey||e.button===2};cv.setPointerCapture(e.pointerId)};
+function setView(v){({yaw,pitch,zoom,ox,oy}={yaw,pitch,zoom,ox,oy,...v});dirty=true}
+// Eases to a view when GSAP is ready, otherwise jumps. Later moves merge with one in progress.
+function fly(to,duration){
+  flight?.kill();goal={...goal,...to};
+  if(!effectsOn()||!window.gsap){land(true);return}
+  const v={yaw,pitch,zoom,ox,oy};
+  flight=gsap.to(v,{...goal,duration,ease:'power3.out',onUpdate:()=>setView(v),onComplete:()=>{flight=goal=null}});
+}
+function land(finish){flight?.kill();if(finish&&goal)setView(goal);flight=goal=null}
+function fit(){const turn=Math.PI*2;fly({yaw:.24+turn*Math.round((yaw-.24)/turn),pitch:.68,zoom:1,ox:0,oy:0},.9)}
+function magnify(f){fly({zoom:clamp((goal?.zoom??zoom)*f,.65,3.8)},.4)}
+cv.onpointerdown=e=>{land();spin={at:e.timeStamp,yaw:0,pitch:0};pointer={x:e.clientX,y:e.clientY,a:yaw,b:pitch,ox,oy,pan:e.shiftKey||e.button===2};cv.setPointerCapture(e.pointerId)};
 cv.oncontextmenu=e=>e.preventDefault();
 cv.onpointermove=e=>{
   if(!pointer)return;
   const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;
   if(pointer.pan){ox=pointer.ox+dx;oy=pointer.oy+dy}
-  else{yaw=pointer.a+dx*.007;pitch=clamp(pointer.b+dy*.005,.38,1.36)}dirty=true;
+  else{
+    const a=yaw,b=pitch,ms=Math.max(8,e.timeStamp-spin.at);
+    yaw=pointer.a+dx*.007;pitch=clamp(pointer.b+dy*.005,.38,1.36);
+    spin={at:e.timeStamp,yaw:(yaw-a)/ms,pitch:(pitch-b)/ms};
+  }dirty=true;
 };
 cv.onpointercancel=()=>pointer=null;
 cv.onpointerup=e=>{
   if(!pointer)return;
   let tap=Math.hypot(e.clientX-pointer.x,e.clientY-pointer.y)<6;pointer=null;
-  if(!tap)return;
+  if(!tap){
+    if((spin.yaw||spin.pitch)&&effectsOn()&&e.timeStamp-spin.at<100)fly({yaw:yaw+clamp(spin.yaw*110,-.5,.5),pitch:clamp(pitch+clamp(spin.pitch*110,-.2,.2),.38,1.36)},.6);
+    return;
+  }
   const rect=cv.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;
   for(let i=targets.length-1;i>=0;i--){
     const [v,f]=targets[i];
@@ -350,7 +382,7 @@ function tell(message){
   $('msg').textContent=message;clearTimeout(tip);tip=setTimeout(()=>$('msg').textContent='',3200)
 }
 function toggle(on){running=on;$('play').textContent=on?'Ⅱ Pause':'▶ Run'}
-function show(body){toggle(false);$('body').innerHTML=body;$('modal').showModal()}
+function show(body){toggle(false);$('body').innerHTML=body;$('modal').showModal();reveal('#modal',{y:16,scale:.97},.32);reveal('#body .row',{x:-10},.3,.07)}
 function displayCost(){const [w,m]=prices[$('buildType').value];$('cost').textContent='Cost · '+w+' timber, '+m+' ore, 4 energy'}
 function update(){
   const w=world,v=w.tiles[selected],text=(k,s)=>$(k).textContent=s;
@@ -382,8 +414,9 @@ function update(){
 }
 function apply(op,arg){try{world.action(op,arg);dirty=true;update();tell(op+' · '+arg)}catch(e){tell(e.message)}}
 function advance(n){const before=world.level,cover=world.cover;
-  for(let j=0;j<n;j++)world.step();
+  for(let j=Math.min(n,MAX_TICKS-world.t);j>0;j--)world.step();
   dirty=dirty||world.level!==before||world.cover!==cover;update();
+  if(world.t>=MAX_TICKS){toggle(false);tell('Tick limit reached. Export or reset this run')}
 }
 function replace(w){world=w;toggle(false);$('seed').value=w.seed;fit();select(w.hubs[0])}
 $('generate').onclick=()=>{try{replace(new World($('seed').valueAsNumber));toggle(true)}catch(e){tell(e.message)}};
@@ -396,7 +429,8 @@ $('buildType').onchange=displayCost;
 $('build').onclick=()=>apply($('buildType').value,selected);
 $('gather').onclick=()=>apply('gather',selected);
 $('save').onclick=()=>{
-  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(world.record())],{type:'application/json'}));
+  let run;try{run=JSON.stringify(world.record())}catch(e){return tell('Cannot export run · '+e.message)}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([run],{type:'application/json'}));
   a.download='GENESIS-'+world.seed+'-t'+world.t+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
 };
 $('load').onclick=()=>$('upload').click();
@@ -417,11 +451,85 @@ $('pair').onclick=()=>{
 };
 $('guide').onclick=()=>show('<small>GENESIS · PHASE 1</small><h2>Explore Aster Basin</h2><p>Drag to orbit. Right-drag or Shift-drag to pan. Scroll to zoom. Fit resets the view. Click a tile or station label to inspect it.</p><p>Gather timber from trees and ore from amber outcrops. Each action uses one energy. Clear flat land below or at 4 m to build. Solar arrays charge by day. Labs and cabins are passive structures.</p><p>Rain refills the shared basin. Drought drains it. Flood submerges low ground. All pumps share one shade control. Alternate switches every eight ticks.</p><p>One tick spans ten simulated minutes. Reset restarts this seed. Export saves the seed, clock and interventions. Load replays them from the start. No autonomous agents are active.</p>');
 $('close').onclick=()=>$('modal').close();
+// Optional visuals. Libraries are local copies in vendor/; the world works without them.
+const calm=matchMedia('(prefers-reduced-motion: reduce)'),desktop=matchMedia('(min-width:761px) and (pointer:fine)');
+const scripts={};
+let wanted=true,oceanFailed=false,entered=false;
+try{wanted=localStorage.getItem('genesis-effects')!=='off'}catch{}
+function effectsOn(){return wanted&&!calm.matches}
+function script(path){
+  return scripts[path]??=new Promise((done,fail)=>{
+    const el=document.createElement('script');el.src='vendor/'+path;el.onload=done;
+    el.onerror=()=>{el.remove();delete scripts[path];fail(Error('Missing vendor/'+path))};
+    document.head.append(el);
+  });
+}
+function hasWebGL(){
+  const gl=document.createElement('canvas').getContext('webgl');
+  gl?.getExtension('WEBGL_lose_context')?.loseContext();return !!gl;
+}
+function reveal(target,from,duration,stagger=0){
+  if(!effectsOn()||!window.gsap)return;
+  const els=document.querySelectorAll(target);if(!els.length)return;
+  gsap.killTweensOf(els);
+  gsap.fromTo(els,{opacity:0,...from},{opacity:1,x:0,y:0,scale:1,duration,stagger,ease:'power2.out',clearProps:'opacity,transform,translate,rotate,scale'});
+}
+function startOcean(){
+  if(ocean||oceanFailed||!effectsOn())return;
+  let fx;
+  try{
+    fx=VANTA.WAVES({el:$('ocean'),THREE,mouseControls:false,touchControls:false,gyroControls:false,minWidth:1,minHeight:1,
+      scale:Math.max(1,devicePixelRatio/1.25),scaleMobile:Math.max(1,devicePixelRatio),
+      color:0x11708a,backgroundColor:0x0c4a5e,shininess:38,waveHeight:11,waveSpeed:.55,zoom:.8});
+    if(!fx.renderer?.domElement.isConnected)throw Error('No ocean canvas');
+  }catch(e){oceanFailed=true;$('ocean').replaceChildren();console.warn('Ocean effect unavailable:',e.message);return}
+  ocean={fx,renderer:fx.renderer,canvas:fx.renderer.domElement,lost(){oceanFailed=true;stopOcean()}};
+  ocean.canvas.addEventListener('webglcontextlost',ocean.lost);dirty=true;
+}
+function stopOcean(){
+  if(!ocean)return;
+  const {fx,renderer,canvas,lost}=ocean;ocean=null;dirty=true;
+  canvas.removeEventListener('webglcontextlost',lost);
+  // Vanta stops its loop and frees the mesh, but leaves the WebGL context allocated.
+  fx.destroy();renderer.dispose();renderer.forceContextLoss();
+}
+function startScroll(){
+  if(lenis||!effectsOn()||!desktop.matches)return;
+  lenis=new Lenis({wrapper:$('station'),content:$('field'),lerp:.14});
+}
+function stopScroll(){lenis?.destroy();lenis=null}
+function enter(){
+  if(entered)return;entered=true;
+  if(performance.now()<1500)reveal('header,#place,.float,#tools,#field>section',{y:8},.45,.035);
+}
+function syncEffects(){
+  const on=effectsOn(),el=$('effects');
+  el.textContent='Effects '+(on?'on':'off');el.setAttribute('aria-pressed',on);
+  el.disabled=calm.matches;el.title=calm.matches?'Off because your system asks for reduced motion':'Toggle ocean, camera easing and smooth scrolling';
+  dirty=true;
+  if(!on||!desktop.matches)stopScroll();
+  if(!on){stopOcean();land(true);if(window.gsap)gsap.globalTimeline.getChildren().forEach(t=>t.progress(1));return}
+  const skip=e=>console.warn('Effect skipped:',e.message);
+  script('gsap-3.13.0/gsap.min.js').then(enter).catch(skip);
+  if(desktop.matches)script('lenis-1.3.32/lenis.min.js').then(startScroll).catch(skip);
+  if(!ocean&&!oceanFailed){
+    if(hasWebGL())script('three-0.134.0/three.min.js').then(()=>script('vanta-0.5.24/vanta.waves.min.js')).then(startOcean).catch(skip);
+    else oceanFailed=true;
+  }
+}
+$('effects').onclick=()=>{
+  wanted=!wanted;try{localStorage.setItem('genesis-effects',wanted?'on':'off')}catch{}
+  syncEffects();
+};
+calm.addEventListener('change',syncEffects);desktop.addEventListener('change',syncEffects);
+window.addEventListener('pagehide',()=>{stopOcean();stopScroll()});
+window.addEventListener('pageshow',e=>{if(e.persisted)syncEffects()});
 let prev=performance.now(),acc=0,painted=-100;
 function frame(now){
+  lenis?.raf(now);
   if(running){acc+=Math.min(500,now-prev)*Number($('speed').value)/250;if(acc>=1){advance(Math.floor(acc));acc%=1}}
-  prev=now;if(dirty||now-painted>=50){draw(now);painted=now}
+  prev=now;if(dirty||now-painted>=50){draw(calm.matches?0:now);painted=now}
   requestAnimationFrame(frame)
 }
-window.addEventListener('resize',resize);resize();displayCost();update();requestAnimationFrame(frame);
+window.addEventListener('resize',resize);resize();displayCost();update();requestAnimationFrame(frame);syncEffects();
 </script></body></html>
