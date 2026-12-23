@@ -25,11 +25,19 @@ test('the page loads only listed local libraries, never a remote one', () => {
   const used = [...html.matchAll(/script\('([^']+\.js)'\)/g)].map(m => m[1]);
   assert.equal(used.sort().join(), listed.map(([file]) => file).sort().join());
   assert.doesNotMatch(html, /https?:\/\//);
-  assert.doesNotMatch(html, /<script[^>]*\ssrc=/i);
+  const tags = [...html.matchAll(/<script\b[^>]*\ssrc\s*=\s*["']?([^"'\s>]+)[^>]*>/gi)].map(m => m[1]);
+  assert.deepEqual(tags, ['society.js'], 'only this local script tag is allowed');
+  assert.match(html, /<script src="society\.js"><\/script>\s*<\/body>\s*<\/html>\s*$/, 'society.js must load last');
+});
+
+test('citizen overlay hook runs once per draw, after the camera is set', () => {
+  assert.equal(html.split('window.drawCitizens?.(point,world)').length, 2);
+  const draw = html.slice(html.indexOf('function draw(ms){'), html.indexOf('// WebGL view'));
+  assert.ok(draw.indexOf('paint()') < draw.indexOf('window.drawCitizens?.(point,world)'));
 });
 
 test('page scripts parse', () => {
-  const scripts = [...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)];
+  const scripts = [...html.matchAll(/<script\b(?![^>]*\ssrc=)[^>]*>([\s\S]*?)<\/script>/g)];
   assert.equal(scripts.length, 2);
   for (const [, source] of scripts) new vm.Script(source);
 });
