@@ -1,6 +1,8 @@
 # GENESIS
 An artificial world for studying how societies recover lost technology.
 
+![Three founders, Ira, Ren and Tao, at work on the Tidewell island at noon, with the population panel beside the map](docs/tidewell.png)
+
 ## Phase 1 | Tidewell
 Download and extract the whole repository, then open **index.html** in a desktop browser. There is no build step or server, and nothing is fetched from the network. Drag to orbit, scroll to zoom, and click terrain to inspect a tile. Use the field controls to change the weather, gather resources and build equipment. Export a run to reproduce its interventions.
 
