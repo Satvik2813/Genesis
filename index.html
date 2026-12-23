@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GENESIS · Tidewell Observatory</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#eaf1ee;background:#0c1b20;font:14px/1.44 system-ui,sans-serif;--mint:#b9f4ad;--line:#29424a;--sub:#a4bcc2}
+button,select,input{color:inherit;font:inherit;font-weight:550;background:#182e36;border:1px solid #365059;border-radius:7px;cursor:pointer;padding:8px 11px;max-width:100%}
+button:hover,button:focus-visible,select:hover{background:#27474f;border-color:var(--mint)}input{cursor:text;width:88px}button:disabled{opacity:.46;cursor:default}button.on,.go{background:var(--mint);color:#102b23;border-color:var(--mint)}.go:hover{background:white}
+header,footer,.row,.bar,.stat{display:flex;align-items:center;gap:9px}
+header,footer{padding:13px 21px;min-height:66px;background:#101f25;flex-wrap:wrap}
+header{border-bottom:1px solid var(--line)}footer{border-top:1px solid var(--line)}
+.logo{letter-spacing:4px;font-weight:800;font-size:17px}.symbol{color:var(--mint);width:31px;height:31px}
+small,.mono,label,.minor{font:12px/1.4 ui-monospace,monospace;color:var(--sub);letter-spacing:.5px}.minor{color:var(--mint)}.push{margin-left:auto}
+main{display:grid;grid-template-columns:minmax(0,1fr) 325px;height:calc(100dvh - 137px);min-height:550px}
+#stage{position:relative;background:#134d5d;overflow:hidden;isolation:isolate}canvas{display:block}
+#map{width:100%;height:100%;touch-action:none;cursor:grab}#map:active{cursor:grabbing}
+#place,.float,.keys,#msg{position:absolute;pointer-events:none;text-shadow:0 1px 8px #0b3039}
+#place{top:21px;left:23px}h1{font:normal clamp(27px,3vw,45px)/1.1 Georgia;margin:3px 0 6px;letter-spacing:-1px}
+#place small,.keys{color:#d2e8e9}.float{right:18px;top:20px;text-align:right}.float b{font:24px ui-monospace,monospace}.keys{bottom:21px;left:22px;font-size:12px}
+#tools{position:absolute;bottom:17px;right:18px;display:flex;gap:5px}
+#tools button,#tags button{background:#102730ea;color:#f5fbf8;box-shadow:0 3px 14px #062e3840}
+#tags button{border-radius:20px;position:absolute;font-size:12px;padding:5px 11px;transform:translate(-50%,-100%);border:1px solid #ffffff45}
+#tags button.hi{background:var(--mint);color:#132f30}
+#msg{bottom:64px;left:50%;transform:translateX(-50%);width:max-content;max-width:90%;padding:8px 14px;background:#10292f;border-radius:10px}
+#msg:empty{display:none}aside{overflow:auto;background:#11252b;border-left:1px solid var(--line);scrollbar-width:thin}
+section{padding:16px 19px;border-bottom:1px solid var(--line)}.row{justify-content:space-between;flex-wrap:wrap}h2{font-size:19px;margin:4px 0 5px}p{margin:6px 0 11px;color:#b5cacf;font-size:13px}
+.stat{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:11px}.stat>div{padding:8px 11px;background:#1a343b;border-radius:8px}.stat b{display:block;font:20px ui-monospace,monospace}
+#trace{width:100%;height:66px;margin:10px auto}.bar{gap:5px}.bar>*{flex:1;font-size:13px;padding:8px 4px}
+#events{font-size:13px;color:#bfd2d4;margin:7px 0}#events div{padding:4px 0}
+#slot{color:#ffdc94}#data{color:var(--mint);font:20px ui-monospace,monospace}
+dialog{border:1px solid #496069;color:inherit;background:#122932;border-radius:16px;width:min(470px,94vw);padding:25px}dialog::backdrop{background:#06191bc9}dialog p{font-size:15px}dialog h2{font:28px Georgia}.gap{margin-top:10px}#inspect{min-height:37px}
+@media(max-width:960px){main{grid-template-columns:minmax(0,1fr) 285px}.keys,#headerSub{display:none}header,footer{padding:9px 12px;gap:6px;min-height:58px}section{padding:14px}}
+@media(max-width:760px){main{height:auto;display:flex;flex-direction:column}#stage{height:62svh;min-height:415px}aside{overflow:visible}#place{top:11px;left:12px}.float{top:12px;right:11px}footer{position:sticky;bottom:0;z-index:10}header button,footer button,footer select{font-size:12px;padding:7px 8px}.logo{font-size:14px;letter-spacing:2px}header small,footer label{display:none}#tags button{font-size:10px;padding:4px 6px}#place small{font-size:10px}.symbol{width:24px}#tools{bottom:9px;right:10px}#place h1{font-size:24px}.float b{font-size:18px}}
+</style></head>
+<body>
+<header><svg class="symbol" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M20 2 38 12 20 22 2 12ZM2 20 20 30 38 20M2 28 20 38 38 28"/></svg><span class="logo">GENESIS</span><small id="headerSub">/ WORLD OBSERVATORY</small><span class="push"></span><button id="guide">Field guide</button><button id="save">Export run</button><button id="load">Load run</button><input type="file" accept=".json" hidden id="upload"></header>
+<main><div id="stage">
+<canvas id="map" aria-label="Rotatable three-dimensional terrain. Drag to orbit and select a tile to inspect."></canvas>
+<div id="place"><small>01 &nbsp; / &nbsp; TIDEWELL ARCHIPELAGO</small><h1>Aster Basin</h1><small id="date"></small></div>
+<div class="float"><b id="clock"></b><div id="sky"></div></div>
+<div id="tags"></div><div class="keys">Drag to orbit &nbsp; · &nbsp; Scroll to zoom &nbsp; · &nbsp; Click to inspect</div>
+<div id="tools"><button id="labels" title="Toggle station markers">Labels</button><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button><button id="home">Fit</button></div>
+<div id="msg" role="status"></div></div>
+<aside>
+<section><div class="row"><small>FIELD STATION</small><span class="minor" id="tick"></span></div>
+<div class="stat"><div><small>Basin · L</small><b id="water"></b></div><div><small>Energy · u</small><b id="energy"></b></div><div><small>Timber</small><b id="wood"></b></div><div><small>Minerals</small><b id="ore"></b></div></div>
+<div class="row gap"><label for="weather">Weather</label><select id="weather"><option value="auto">Automatic</option><option>Clear</option><option>Rain</option><option>Flood</option><option>Drought</option></select></div>
+</section>
+<section><div class="row"><small>PUMP EXPERIMENT</small><span id="data"></span></div>
+<p>How does shade change the amount of water collected?</p>
+<div class="bar" id="settings"><button data-shade="sun">Open</button><button data-shade="cycle">Alternate</button><button data-shade="shade">Covered</button></div>
+<canvas id="trace" width="540" height="132" aria-label="Last 144 ticks of sunlight and collected water"></canvas>
+<div class="row"><small style="color:#ffd689">● Sunlight</small><small style="color:#83e5ed">● Tank, all pumps</small></div>
+<button id="pair" style="width:100%" class="gap">Compare one clear day ↗</button></section>
+<section><div class="row"><small>SELECTED TILE</small><small id="slot"></small></div><h2 id="kind"></h2><p id="inspect"></p>
+<div class="bar"><button id="gather">Gather</button><select id="buildType" aria-label="Building"><option>Pump</option><option>Solar</option><option>Lab</option><option>Cabin</option></select><button id="build">Build</button></div><p id="cost"></p>
+</section><section><small>EVENT LOG</small><div id="events"></div></section>
+</aside></main>
+<footer><button class="go" id="play">Ⅱ Pause</button><button id="step">Step</button><select id="speed" aria-label="Time scale"><option value="1">1×</option><option value="4">4×</option><option value="16">16×</option></select><button id="reset">Reset</button>
+<span class="push"></span><label for="seed">Seed</label><input id="seed" type="number" min="0" max="999999" value="2813" aria-label="World seed"><button id="generate">Generate</button></footer>
+<dialog id="modal"><div id="body"></div><button class="go gap" id="close">Return to world</button></dialog>
+<script id="engine">
+'use strict';
+const N=56,DAY=144,VER='genesis.tidewell/1';
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+function noise(seed,n,domain){
+  let x=seed^Math.imul(n+17,0x1b873593)^Math.imul(domain,0x85ebca6b);
+  x=Math.imul(x^(x>>>16),0x7feb352d);
+  x=Math.imul(x^(x>>>15),0x846ca68b);
+  return ((x^(x>>>16))>>>0)/4294967296;
+}
+function landscape(seed){
+  const rows=[],phase=noise(seed,0,3)*6.28;
+  const mound=(x,z,w,d)=>Math.exp(-((x/w)**2+(z/d)**2));
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){
+    const id=j*N+i,x=i-27.5,z=j-27.5,r=k=>noise(seed,id,k);
+    const river=Math.abs(x-3*Math.sin(z*.24+phase)-.8*Math.cos(z*.63));
+    const rim=1-(x/24)**2-(z/21)**2+.09*Math.sin(.54*x+phase)*Math.cos(.36*z)+.06*Math.sin(z+x*.21);
+    const peak=10*mound(x+9+2*Math.cos(phase),z+8,5.8,6)+7*mound(x+14,z+3,4,4)+7*mound(x-11,z+9,5,5);
+    let y=Math.min(2.2,rim*8)+peak+(.25+r(2)*.44)*Math.cos(x*.42-z*.33);
+    y=Math.min(y, (river-1.0)*1.95);
+    for(const [u,v] of [[-20,16],[22,-14],[17,18]])y=Math.max(y,1.9-.115*((x-u)**2+(z-v)**2)+r(8)*.5);
+    y=clamp(Math.round(y*2)/2,-2,12);
+    const kind=y<=0?(river<=1.3&&rim>0?'River':'Ocean'):y<=1?'Beach':y>=8?'Summit':y>=4?'Ridge':r(4)<.44?'Forest':'Meadow';
+    rows.push({id,i,j,x,z,y,kind,trees:kind==='Forest'?1+Math.floor(r(5)*3):0,ore:y>=3&&r(6)<.34?3+Math.floor(r(7)*6):0,build:''});
+  }
+  return rows;
+}
+const prices={Pump:[3,2],Lab:[5,4],Solar:[2,3],Cabin:[4,1]};
+class World{
+  constructor(seed=2813){
+    if(!Number.isInteger(seed)||seed<0||seed>999999)throw Error('Seed must be 0 to 999999');
+    this.seed=seed;this.t=0;this.tiles=landscape(seed);this.actions=[];this.events=[];
+    this.wood=13;this.ore=12;this.water=8;this.energy=45;this.mode='auto';this.shade='sun';
+    this.tank=0;this.wells={};this.history=[];this.hubs=[];this.wetness=.52;
+    for(const [type,x,z] of [['Pump',-4,5],['Lab',-8,8],['Solar',7,5],['Cabin',12,1]]){
+      let a=this.tiles.filter(v=>v.y>=1.5&&v.y<=2.5&&!v.build&&!v.trees&&!v.ore);
+      let dist=v=>(v.x-x)**2+(v.z-z)**2;
+      let k=a.sort((a,b)=>dist(a)-dist(b))[0];
+      this.install(k,type);this.hubs.push(k.id);
+    }
+    this.startOre=this.tiles.reduce((s,v)=>s+v.ore,this.ore);
+    this.startTimber=this.tiles.reduce((s,v)=>s+v.trees,this.wood);
+    this.spentOre=0;this.spentWood=0;this.rainIn=0;this.evaporated=0;
+    this.notice('Field station online');this.climate();
+  }
+  notice(msg){this.events.unshift([this.t,msg]);this.events.length=Math.min(this.events.length,30)}
+  install(v,type){
+    v.build=type;
+    if(type==='Pump')this.wells[v.id]={temp:295,low:295,delivered:0,heat:0,work:0,flow:0,total:0};
+  }
+  climate(){
+    let tick=this.t+48;
+    this.hour=(tick%DAY)/6;this.day=1+Math.floor(tick/DAY);
+    this.sun=Math.max(0,Math.sin((this.hour-6)*Math.PI/12));
+    const w=noise(this.seed,Math.floor(this.t/36),25);
+    this.weather=this.mode==='auto'?(this.t<36?'Clear':w<.12?'Flood':w<.25?'Drought':w<.55?'Rain':'Clear'):this.mode;
+    let wet=this.weather==='Rain'||this.weather==='Flood';
+    this.light=this.sun*(wet?.31:1);
+    this.temperature=15+13*this.sun+(wet?-4:this.weather==='Drought'?8:0);
+    this.level=this.weather==='Flood'?1.65:this.weather==='Drought'?-.7:.12;
+    this.cover=this.shade==='shade'||this.shade==='cycle'&&Math.floor(this.t/8)%2===1;
+  }
+  step(){
+    const prev=this.weather;this.t++;this.climate();
+    if(prev!==this.weather)this.notice('Weather → '+this.weather);
+    const drought=this.weather==='Drought',rain=this.weather==='Rain'||this.weather==='Flood';
+    this.wetness=clamp(this.wetness+(rain?.027:drought?-.014:-.0015),0,1);
+    const incoming=rain?.4:0,evap=Math.min(this.water,(drought?.14:.018)*this.sun);
+    this.rainIn+=incoming;this.evaporated+=evap;this.water+=incoming-evap;
+    this.energy=Math.min(250,this.energy+this.light*this.hubs.filter(id=>this.tiles[id].build==='Solar'&&this.tiles[id].y>this.level).length*1.4);
+    for(const id in this.wells){
+      const p=this.wells[id]; p.flow=0;
+      const exposed=!this.cover&&this.tiles[id].y>this.level;
+      const target=295+this.light*(exposed?115:0);
+      p.temp+=(target-p.temp)*.24;
+      p.heat+=exposed?this.light*400:0;
+      if(p.temp<309){p.delivered=0;p.low=p.temp}
+      const delta=4*(p.temp*96/(p.low*111)-1);
+      if(delta>p.delivered&&exposed&&this.water>.0001){
+        p.flow=Math.min(4-p.delivered,delta-p.delivered,this.water,(p.heat-p.work)/15);p.delivered+=p.flow;p.work+=15*p.flow;
+        p.total+=p.flow;this.tank+=p.flow;this.water-=p.flow;
+        if(p.delivered===p.flow)this.notice('Pump '+id+' · outlet opened');
+      }
+    }
+    this.history.push([this.t,this.light,this.wells[this.hubs[0]].temp,this.tank,this.water,this.energy]);
+    if(this.history.length>144)this.history.shift();
+  }
+  action(op,arg){
+    const v=this.tiles[arg];
+    if(op==='weather'){
+      if(!['auto','Clear','Rain','Flood','Drought'].includes(arg))throw Error('Invalid weather');
+      this.mode=arg;this.climate();
+    }else if(op==='shade'){
+      if(!['sun','shade','cycle'].includes(arg))throw Error('Invalid cover');
+      this.shade=arg;this.climate();
+    }else{
+      if(!Number.isInteger(arg)||!v||v.y<=0||v.y<=this.level||v.build)throw Error('Select unoccupied dry land');
+      if(op==='gather'){
+        if(!v.ore&&!v.trees)throw Error('Select a forest or mineral deposit');
+        if(this.energy<1)throw Error('Wait for solar power');
+        if(v.ore){this.ore++;v.ore--}else{this.wood++;v.trees--}
+        this.energy--;
+      }else{
+        if(!Object.hasOwn(prices,op)||v.y>4||v.ore||v.trees)throw Error('Choose clear, low ground');
+        const [w,m]=prices[op];
+        if(this.wood<w||this.ore<m||this.energy<4)throw Error('Need '+w+' wood, '+m+' ore and 4 energy');
+        this.wood-=w;this.ore-=m;this.spentWood+=w;this.spentOre+=m;this.energy-=4;
+        this.install(v,op);this.hubs.push(v.id);
+      }
+    }
+    this.actions.push([this.t,op,arg]);this.notice(op+' · '+arg);
+  }
+  record(){return {version:VER,seed:this.seed,ticks:this.t,actions:this.actions.map(a=>a.slice())}}
+  static replay(data){
+    if(data.version!==VER||!Number.isSafeInteger(data.ticks)||data.ticks<0||data.ticks>1000000||!Array.isArray(data.actions)||data.actions.length>20000)throw Error('Invalid run or replay limit');
+    const w=new World(data.seed);
+    for(const [t,op,arg] of data.actions){
+      if(!Number.isSafeInteger(t)||t<w.t||t>data.ticks||typeof op!=='string'||!['string','number'].includes(typeof arg))throw Error('Invalid action');
+      while(w.t<t)w.step();
+      w.action(op,arg);
+    }
+    while(w.t<data.ticks)w.step();
+    return w;
+  }
+}
+if(typeof module!=='undefined')module.exports={World,DAY,noise};
+</script><script>
+const $=id=>document.getElementById(id);
+const cv=$('map'),cx=cv.getContext('2d'),bg=document.createElement('canvas'),g=bg.getContext('2d');
+let world=new World(),selected=world.hubs[0],running=true,markers=true;
+let yaw=.24,pitch=.68,zoom=1,ox=0,oy=0,W,H,scale,D,ca,sa,cp,sp,dirty=true,order=[],targets=[],pointer,tip;
+function resize(){
+  W=cv.clientWidth;H=cv.clientHeight;D=Math.min(1.6,window.devicePixelRatio||1);
+  cv.width=bg.width=W*D;cv.height=bg.height=H*D;
+  for(const ctx of [cx,g])ctx.setTransform(D,0,0,D,0,0);
+  dirty=true;
+}
+function point(x,z,h){
+  return [W/2+ox+scale*(x*ca-z*sa),H*.54+oy+scale*((x*sa+z*ca)*sp-h*cp)];
+}
+function poly(coords,color,edge=color,wd=.65){
+  g.beginPath();for(let i=0;i<coords.length;i++)g.lineTo(...coords[i]);g.closePath();
+  g.fillStyle=color;g.fill();g.strokeStyle=edge;g.lineWidth=wd;g.stroke();
+}
+function disk(context,x,y,rx,ry,color){
+  context.fillStyle=color;context.beginPath();context.ellipse(x,y,rx,ry,0,0,Math.PI*2);context.fill();
+}
+function tint(col,n){
+  return 'rgb('+[16,8,0].map(b=>Math.round(((col>>b)&255)*n)).join(',')+')';
+}
+function ring(x,z,y,r){
+  return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>point(x+r*a,z+r*b,y));
+}
+function block(x,z,y,r,h,col){
+  const top=ring(x,z,y+h,r),bot=ring(x,z,y,r);
+  for(let j=0;j<4;j++){
+    const k=(j+1)%4;
+    if(top[j][0]>top[k][0])poly([bot[j],bot[k],top[k],top[j]],tint(col,j%2?.68:.87));
+  }
+  poly(top,tint(col,1));
+}
+function plant(x,z,y,h,t){
+  const [u,v]=point(x,z,y);let a=h*scale;
+  disk(g,u+a*.14,v,a*.37,a*.16,'#17383150');
+  g.fillStyle='#6a4a37';g.fillRect(u-a*.05,v-a*.32,a*.1,a*.32);
+  for(let n=0;n<3;n++){
+    let w=a*(.34-.05*n),b=v-a*(.13+n*.2),p=[u,b-a*.54],mid=[u+w*.2,b];
+    poly([[u-w,b-a*.04],p,mid],tint(t,n*.15+.9));
+    poly([mid,p,[u+w,b-a*.04]],tint(t,n*.13+.6));
+  }
+}
+function station(v){
+  const {x,z,y,build:b}=v;
+  block(x,z,y,.84,.26,0xc1bfa9);const h=y+.26;
+  if(b==='Solar'){
+    block(x,z,h,.18,.6,0x6a8390);block(x,z,h+.6,1,.14,0x284361);
+    for(let a=-1;a<=1;a++)for(let c=-1;c<=1;c++)poly(ring(x+a*.62,z+c*.62,h+.76,.28),'#3b709a','#b0d6dc',.75);
+  }else if(b==='Pump'){
+    block(x,z,h,.55,1.45,0x61c6c2);block(x,z,h+1.45,.59,.24,0x243d47);
+    block(x+.58,z,h,.15,1.96,0xfab464);
+    if(world.cover)block(x,z,h+2.18,.87,.1,0xebe3cd);
+  }else{
+    block(x,z,h,.75,1.24,0xffedba);
+    for(let k=0;k<4;k++){
+      let a=k*Math.PI/2;
+      block(x+Math.cos(a)*.74,z+Math.sin(a)*.74,h+.3,.18,.56,0x275265);
+    }
+    if(b==='Lab'){
+      block(x,z,h+1.24,.85,.14,0x51829b);
+      for(let j=0;j<5;j++)block(x,z,h+1.38+j*.17,.65*Math.sqrt(1-j*j/21),.18,0xdff6f5);
+      block(x,z,h+2.1,.045,.81,0xb34532);
+    }else{
+      const f=ring(x,z,h+1.24,.94);
+      for(let j=0;j<4;j++){let k=(j+1)%4;if(f[j][0]>f[k][0])poly([f[j],f[k],point(x,z,h+2.4)],j%2?'#b54330':'#f5804c')}
+    }
+  }
+}
+function paint(){
+  scale=Math.min(W/58,H/40)*zoom;
+  ca=Math.cos(yaw);sa=Math.sin(yaw);sp=Math.sin(pitch);cp=Math.cos(pitch);
+  const grad=g.createLinearGradient(0,0,0,H);grad.addColorStop(0,'#114a60');grad.addColorStop(.6,'#167c8c');grad.addColorStop(1,'#0b5369');
+  g.fillStyle=grad;g.fillRect(0,0,W,H);targets=[];
+  order=world.tiles.slice().sort((a,b)=>(a.x-b.x)*sa+(a.z-b.z)*ca);
+  for(let v of order){
+    const {x,z,y,id,kind}=v;
+    const bottom=world.level;
+    let alt=Math.max(y,bottom);
+    const [u,l]=point(x,z,alt);
+    if(u< -scale*2||u>W+scale*2||l< -scale*2||l>H+scale*12)continue;
+    const wet=y<=bottom,rand=noise(world.seed,id,50);
+    if(wet&&y<=-2&&kind!=='River')continue;
+    let top=ring(x,z,alt,.5);
+    let c=wet?(kind==='River'?0x45bcc4:y>=0?0x5dd3c3:0x2598a2):kind==='Beach'?0xeed591:kind==='Ridge'?0x989888:kind==='Summit'?0xeceee4:kind==='Forest'?0x619964:0x93bd6b;
+    if(!wet){
+      const down=ring(x,z,bottom,.5);
+      for(let j=0;j<4;j++){
+        const k=(j+1)%4;
+        if(top[j][0]>top[k][0])poly([top[j],top[k],down[k],down[j]],tint(y>=4?0x888178:0x9c875b,(j%2?.78:.97)+rand*.06));
+      }
+    }
+    poly(top,tint(c,.91+.14*rand));targets.push([v,top]);
+    if(!wet){
+      if(v.build)station(v);
+      else if(v.trees)plant(x,z,y,1.0+v.trees*.43,rand>.45?0x327e5b:0x22634e);
+      else if(v.ore){block(x,z,y,.28,.27,0xd07740);block(x+.23,z-.2,y,.18,.48,0xf7b653)}
+      else if(rand<.22&&y>=4)block(x,z,y,.2,.26,0xafb4ad);
+    }
+  }
+  $('tags').replaceChildren();
+  if(markers)for(let id of world.hubs){
+    const v=world.tiles[id],[u,l]=point(v.x,v.z,v.y+2.75);
+    const el=document.createElement('button');el.textContent=v.build==='Pump'?'◈ Pump':v.build;
+    el.className=selected===id?'hi':'';el.style.left=u+'px';el.style.top=l+'px';
+    el.onclick=()=>select(id);$('tags').append(el);
+  }
+  dirty=false;
+}
+function draw(ms){
+  if(dirty)paint();
+  cx.drawImage(bg,0,0,W,H);
+  cx.fillStyle='rgba(7,18,57,'+(.43*(1-world.sun))+')';cx.fillRect(0,0,W,H);
+  for(let i=0;i<270;i++){
+    const x=noise(world.seed,i,90)*W+Math.sin(ms/1800+i)*4,y=noise(world.seed,i,91)*H;
+    if(Math.hypot((x-W/2-ox)/scale,(y-H*.54-oy)/scale/sp)>26) {
+      cx.fillStyle='rgba(207,250,240,'+(.17+.12*Math.cos(i+ms/700))+')';cx.fillRect(x,y,2+noise(i,3,6)*11,1.2);
+    }
+  }
+  if(world.sun<.35)for(let id of world.hubs){
+    const v=world.tiles[id],[u,l]=point(v.x,v.z,v.y+1);
+    disk(cx,u,l,scale*.65,scale*.48,'#ffc26944');disk(cx,u,l,2,2,'#fff6b7');
+  }
+  if(['Rain','Flood'].includes(world.weather)){
+    cx.beginPath();cx.strokeStyle='#bfe0f377';cx.lineWidth=1;
+    for(let j=0;j<160;j++){
+      const x=(noise(11,j,12)*W+ms*.071)%W,y=(noise(12,j,33)*H+ms*.48)%H;
+      cx.moveTo(x,y);cx.lineTo(x+2,y+10)
+    }cx.stroke();
+  }
+  const v=world.tiles[selected],[u,l]=point(v.x,v.z,Math.max(world.level,v.y));
+  cx.beginPath();cx.ellipse(u,l,scale*1.22,scale*1.22*sp,0,0,Math.PI*2);
+  cx.lineWidth=2;cx.strokeStyle='#faef9c';cx.stroke();
+}
+function select(id){selected=id;dirty=true;update()}
+function fit(){yaw=.24;pitch=.68;zoom=1;ox=oy=0;dirty=true}
+function magnify(f){zoom=clamp(zoom*f,.65,3.8);dirty=true}
+cv.onpointerdown=e=>{pointer={x:e.clientX,y:e.clientY,a:yaw,b:pitch,ox,oy,pan:e.shiftKey||e.button===2};cv.setPointerCapture(e.pointerId)};
+cv.oncontextmenu=e=>e.preventDefault();
+cv.onpointermove=e=>{
+  if(!pointer)return;
+  const dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;
+  if(pointer.pan){ox=pointer.ox+dx;oy=pointer.oy+dy}
+  else{yaw=pointer.a+dx*.007;pitch=clamp(pointer.b+dy*.005,.38,1.36)}dirty=true;
+};
+cv.onpointercancel=()=>pointer=null;
+cv.onpointerup=e=>{
+  if(!pointer)return;
+  let tap=Math.hypot(e.clientX-pointer.x,e.clientY-pointer.y)<6;pointer=null;
+  if(!tap)return;
+  const rect=cv.getBoundingClientRect(),x=e.clientX-rect.left,y=e.clientY-rect.top;
+  for(let i=targets.length-1;i>=0;i--){
+    const [v,f]=targets[i];
+    if(f.every(([u,l],j)=>{let [a,b]=f[(j+1)%4];return (a-u)*(y-l)-(b-l)*(x-u)>=0})){select(v.id);break}
+  }
+};
+cv.onwheel=e=>{e.preventDefault();magnify(e.deltaY>0?.88:1.13)};
+$('plus').onclick=()=>magnify(1.25);$('minus').onclick=()=>magnify(.8);
+$('home').onclick=fit;$('labels').onclick=()=>{markers=!markers;dirty=true};
+function tell(message){
+  $('msg').textContent=message;clearTimeout(tip);tip=setTimeout(()=>$('msg').textContent='',3200)
+}
+function toggle(on){running=on;$('play').textContent=on?'Ⅱ Pause':'▶ Run'}
+function show(body){toggle(false);$('body').innerHTML=body;$('modal').showModal()}
+function displayCost(){const [w,m]=prices[$('buildType').value];$('cost').textContent='Cost · '+w+' timber, '+m+' ore, 4 energy'}
+function update(){
+  const w=world,v=w.tiles[selected],text=(k,s)=>$(k).textContent=s;
+  text('clock',String(Math.floor(w.hour)).padStart(2,'0')+':'+String(w.t%6*10).padStart(2,'0'));
+  text('date','Day '+w.day+'  ·  Seed '+w.seed+'  ·  56 × 56');
+  text('sky',w.weather+' · '+Math.round(w.temperature)+' °C');
+  text('tick','TICK '+w.t);text('water',w.water.toFixed(2));text('energy',w.energy.toFixed(1));
+  text('wood',w.wood);text('ore',w.ore);text('data',w.tank.toFixed(3)+' L');
+  text('slot',v.i+' / '+v.j+' · '+v.y+' m');
+  text('kind',(v.build||v.kind)+(v.y<=w.level&&v.y>0?' · flooded':''));
+  const pump=w.wells[v.id];
+  text('inspect',pump?'Chamber '+pump.temp.toFixed(1)+' K · '+(w.cover?'shaded':'open')+' · '+pump.total.toFixed(3)+' L delivered':
+    v.build==='Solar'?'Solar output '+(v.y>w.level?w.light*1.4:0).toFixed(2)+' energy per tick':
+    v.build==='Lab'?'Research station. Select Compare to run matched pump trials.':
+    v.build==='Cabin'?'Shelter reserved for future inhabitants.':
+    v.y<=0?'Water channel. Select dry land to build.':
+    'Timber '+v.trees+' · Ore '+v.ore+' · Soil moisture '+Math.round(w.wetness*100)+'%');
+  $('weather').value=w.mode;
+  for(const el of $('settings').children)el.classList.toggle('on',el.dataset.shade===w.shade);
+  $('events').innerHTML=w.events.slice(0,6).map(([t,s])=>'<div><small>'+t+'</small> &nbsp;'+s+'</div>').join('');
+  const t=$('trace').getContext('2d');t.clearRect(0,0,540,132);
+  t.fillStyle='#0c2026';t.fillRect(0,0,540,132);
+  for(let y=16;y<132;y+=32){t.fillStyle='#27444b';t.fillRect(0,y,540,1)}
+  for(const k of [1,3]){
+    t.strokeStyle=k===1?'#ffd689':'#83e5ed';t.lineWidth=4;t.beginPath();
+    w.history.forEach((r,i)=>t.lineTo(4+i*3.7,122-110*r[k]/(k===1?1:Math.max(1,w.tank))));
+    t.stroke()
+  }
+}
+function apply(op,arg){try{world.action(op,arg);dirty=true;update();tell(op+' · '+arg)}catch(e){tell(e.message)}}
+function advance(n){const before=world.level,cover=world.cover;
+  for(let j=0;j<n;j++)world.step();
+  dirty=dirty||world.level!==before||world.cover!==cover;update();
+}
+function replace(w){world=w;toggle(false);$('seed').value=w.seed;fit();select(w.hubs[0])}
+$('generate').onclick=()=>{try{replace(new World($('seed').valueAsNumber));toggle(true)}catch(e){tell(e.message)}};
+$('play').onclick=()=>toggle(!running);
+$('step').onclick=()=>{toggle(false);advance(1)};
+$('reset').onclick=()=>replace(new World(world.seed));
+$('settings').onclick=e=>{if(e.target.dataset.shade)apply('shade',e.target.dataset.shade)};
+$('weather').onchange=e=>apply('weather',e.target.value);
+$('buildType').onchange=displayCost;
+$('build').onclick=()=>apply($('buildType').value,selected);
+$('gather').onclick=()=>apply('gather',selected);
+$('save').onclick=()=>{
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(world.record())],{type:'application/json'}));
+  a.download='GENESIS-'+world.seed+'-t'+world.t+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+$('load').onclick=()=>$('upload').click();
+$('upload').onchange=async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{if(f.size>2000000)throw Error('Choose a run smaller than 2 MB');replace(World.replay(JSON.parse(await f.text())));tell('Run restored · tick '+world.t)}
+  catch(err){tell('Cannot load run · '+err.message)}
+  e.target.value='';
+};
+$('pair').onclick=()=>{
+  let rows='';
+  for(const [mode,label] of [['sun','Open'],['cycle','8 ticks open / 8 shaded'],['shade','Covered']]){
+    const trial=new World(world.seed);trial.action('weather','Clear');trial.action('shade',mode);
+    for(let j=0;j<DAY;j++)trial.step();
+    rows+='<div class="row"><span>'+label+'</span><b>'+trial.tank.toFixed(4)+' L</b></div>'
+  }
+  show('<small>CONTROLLED TRIAL · SEED '+world.seed+'</small><h2>What makes the pump work?</h2><p>Three fresh islands, one pump each, 144 ticks from 08:00 in clear weather. Only the shade schedule changes.</p>'+rows+'<p>The outlet opens after sufficient heating. Cooling allows a new cycle. The chamber reacts gradually, so the timing of shade matters.</p><p>Your original run is paused and unchanged. These are simulated volumes.</p>');
+};
+$('guide').onclick=()=>show('<small>GENESIS · PHASE 1</small><h2>Explore Aster Basin</h2><p>Drag to orbit. Right-drag or Shift-drag to pan. Scroll to zoom. Fit resets the view. Click a tile or station label to inspect it.</p><p>Gather timber from trees and ore from amber outcrops. Each action uses one energy. Clear flat land below or at 4 m to build. Solar arrays charge by day. Labs and cabins are passive structures.</p><p>Rain refills the shared basin. Drought drains it. Flood submerges low ground. All pumps share one shade control. Alternate switches every eight ticks.</p><p>One tick spans ten simulated minutes. Reset restarts this seed. Export saves the seed, clock and interventions. Load replays them from the start. No autonomous agents are active.</p>');
+$('close').onclick=()=>$('modal').close();
+let prev=performance.now(),acc=0,painted=-100;
+function frame(now){
+  if(running){acc+=Math.min(500,now-prev)*Number($('speed').value)/250;if(acc>=1){advance(Math.floor(acc));acc%=1}}
+  prev=now;if(dirty||now-painted>=50){draw(now);painted=now}
+  requestAnimationFrame(frame)
+}
+window.addEventListener('resize',resize);resize();displayCost();update();requestAnimationFrame(frame);
+</script></body></html>
