@@ -281,14 +281,20 @@ function render(){
   $('phaseNote').textContent=s?'Agents control construction and shade. Exit restores your field world.':'Starts a fresh trial on this seed. Your field world stays paused.';
   if(!s){$('roster').innerHTML='';return}
   $('cut').disabled=world.t>=CUT;$('finish').disabled=world.t>=LIMIT;
-  const meter='<progress max="'+LIMIT+'" value="'+world.t+'"></progress>';
-  const roster=s.people.map((a,k)=>{
-    overlay.children[k].lastElementChild.textContent=a.name;
-    return '<button class="person" data-person="'+k+'" style="--vest:'+colors[k]+'"><i></i><b>'+a.name+'</b><span>'+a.last+'</span><small>'+a.stamina+'</small></button>';
-  }).join('');
+  // Keep the same buttons between ticks. Replacing them would lose clicks and keyboard focus.
+  const roster=$('roster');
+  if(!roster.firstChild)roster.innerHTML='<progress max="'+LIMIT+'"></progress><div class="row"><small></small><small>Stamina / 18</small></div>'+
+    colors.map((c,k)=>'<button class="person" data-person="'+k+'" style="--vest:'+c+'"><i></i><b></b><span></span><small></small></button>').join('')+'<small></small>';
+  const put=(el,text)=>{if(el.textContent!==String(text))el.textContent=text};
+  roster.firstChild.value=world.t;
+  put(roster.children[1].firstChild,'Tick '+world.t+' / '+LIMIT);
+  s.people.forEach((a,k)=>{
+    const [,name,last,stamina]=roster.children[k+2].children;
+    put(name,a.name);put(last,a.last);put(stamina,a.stamina);
+    put(overlay.children[k].lastElementChild,a.name);
+  });
   const total=sum(s.people.map(a=>a.tests)),mail=sum(s.people.map(a=>a.mail.length));
-  $('roster').innerHTML=meter+'<div class="row"><small>Tick '+world.t+' / '+LIMIT+'</small><small>Stamina / 18</small></div>'+roster+
-    '<small>'+total+' trials · '+mail+' reports · Dial '+(DIALS[s.dial]||'–')+'</small>';
+  put(roster.lastChild,total+' trials · '+mail+' reports · Dial '+(DIALS[s.dial]||'–'));
   const tile=world.tiles[selected];
   if(tile.build==='Cabin')$('inspect').textContent='Dry cabin rest restores 12 stamina. Outdoor rest restores 3.';
   if(tile.build==='Lab')$('inspect').textContent='Dry labs run pump tests for 1 energy and 2 stamina. Founder mark '+(DIALS[s.mark]||'absent')+'.';
@@ -313,9 +319,9 @@ $('inherit').onchange=()=>{
   start(Society.replay(World,{...society.record(),branch:$('inherit').value}),false);
   tell('Replayed with '+society.branch+' founder mark');
 };
-$('weather').onchange=()=>{
-  if(!society)return base.weather();
-  try{society.weather($('weather').value)}catch(e){tell(e.message)}
+$('weather').onchange=e=>{
+  if(!society)return base.weather(e);
+  try{society.weather($('weather').value)}catch(err){tell(err.message)}
   dirty=true;update();
 };
 $('cut').onclick=()=>{toggle(false);advance(CUT-world.t)};
