@@ -319,9 +319,9 @@ $('inherit').onchange=()=>{
   start(Society.replay(World,{...society.record(),branch:$('inherit').value}),false);
   tell('Replayed with '+society.branch+' founder mark');
 };
-$('weather').onchange=()=>{
-  if(!society)return base.weather();
-  try{society.weather($('weather').value)}catch(e){tell(e.message)}
+$('weather').onchange=e=>{
+  if(!society)return base.weather(e);
+  try{society.weather($('weather').value)}catch(err){tell(err.message)}
   dirty=true;update();
 };
 $('cut').onclick=()=>{toggle(false);advance(CUT-world.t)};
