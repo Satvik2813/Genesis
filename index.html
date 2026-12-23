@@ -315,11 +315,15 @@ function paintTags(){
   // Reuse the buttons so camera motion cannot swallow a click or drop focus.
   const tags=$('tags'),ids=markers?world.hubs:[];
   while(tags.children.length>ids.length)tags.lastChild.remove();
+  const shown=[];
   ids.forEach((id,i)=>{
     const v=world.tiles[id],[u,l]=point(v.x,v.z,v.y+2.75);
+    // The four starting stations and the selection always show. Others hide where labels would overlap.
+    const show=i<4||id===selected||!shown.some(([a,b])=>Math.abs(a-u)<62&&Math.abs(b-l)<26);
+    if(show)shown.push([u,l]);
     const el=tags.children[i]||tags.appendChild(document.createElement('button')),name=v.build==='Pump'?'◈ Pump':v.build;
     if(el.textContent!==name)el.textContent=name;
-    el.className=selected===id?'hi':'';el.style.left=u+'px';el.style.top=l+'px';
+    el.hidden=!show;el.className=selected===id?'hi':'';el.style.left=u+'px';el.style.top=l+'px';
     el.onclick=()=>select(id);
   });
 }
@@ -568,7 +572,7 @@ function update(){
   text('inspect',pump?'Chamber '+pump.temp.toFixed(1)+' K · '+(w.cover?'shaded':'open')+' · '+pump.total.toFixed(3)+' L delivered':
     v.build==='Solar'?'Solar output '+(v.y>w.level?w.light*1.4:0).toFixed(2)+' energy per tick':
     v.build==='Lab'?'Research station. Select Compare to run matched pump trials.':
-    v.build==='Cabin'?'Shelter reserved for future inhabitants.':
+    v.build==='Cabin'?'Shelter. Agents rest here during a population trial.':
     v.y<=0?'Water channel. Select dry land to build.':
     'Timber '+v.trees+' · Ore '+v.ore+' · Soil moisture '+Math.round(w.wetness*100)+'%');
   $('weather').value=w.mode;
